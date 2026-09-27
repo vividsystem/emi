@@ -10,50 +10,59 @@ from pydantic import BaseModel, Field
 from fastapi import Depends, Header, HTTPException, Request, Response, status
 from starlette.routing import Match
 
-from emi.payloads import ShipPayload, FulfillOrderPayload, FulfillFullfilledPayload, ReviewAcceptPayload, ReviewRejectPayload, VotingCompletePayload
+from emi.payloads import (
+    ShipPayload,
+    FulfillOrderPayload,
+    FulfillFullfilledPayload,
+    ReviewAcceptPayload,
+    ReviewRejectPayload,
+    VotingCompletePayload,
+)
 from emi.slack import slack_relay, SlackRelay
 from emi.settings import settings, Settings
 
 
 async def bot_heartbeat_task(settings: Settings, slack_relay: SlackRelay) -> None:
-	"""Background task that sends a heartbeat message every 24 hrs to the logging channel."""
-	if not settings.logging_channel_id:
-		return
+    """Background task that sends a heartbeat message every 24 hrs to the logging channel."""
+    if not settings.logging_channel_id:
+        return
 
-	while True:
-		try:
-			await asyncio.sleep(86400)  # 24 hrs
-			resp = await slack_relay.app.client.chat_postMessage(
-				channel=settings.logging_channel_id,
-				text="Bot is Online!",
-			)
-			if not resp.get("ok"):
-				print(f"Failed to send heartbeat: {resp}")
-		except Exception as e:
-			print(f"Heartbeat task error (non-fatal): {e}")
+    while True:
+        try:
+            await asyncio.sleep(86400)  # 24 hrs
+            resp = await slack_relay.app.client.chat_postMessage(
+                channel=settings.logging_channel_id,
+                text="Bot is Online!",
+            )
+            if not resp.get("ok"):
+                print(f"Failed to send heartbeat: {resp}")
+        except Exception as e:
+            print(f"Heartbeat task error (non-fatal): {e}")
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-	"""Manage app startup and shutdown, including background tasks."""
-	settings = Settings()
-	task = None
-	if settings.logging_channel_id:
-		task = asyncio.create_task(bot_heartbeat_task(settings, slack_relay))
-	yield
-	if task:
-		task.cancel()
-		try:
-			await task
-		except asyncio.CancelledError:
-			pass
-
+    """Manage app startup and shutdown, including background tasks."""
+    settings = Settings()
+    task = None
+    if settings.logging_channel_id:
+        task = asyncio.create_task(bot_heartbeat_task(settings, slack_relay))
+    yield
+    if task:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
 
+
 class CustomMessagePayload(BaseModel):
     target_id: str = Field(min_length=1, description="Slack user ID or channel ID")
     message: str = Field(min_length=1, max_length=4000)
+
 
 class BlockKitPayload(BaseModel):
     target_id: str = Field(min_length=1, description="Slack user ID or channel ID")
@@ -185,7 +194,9 @@ async def error_logging_middleware(request: Request, call_next):
                 request_body = None
             await slack_relay.log_error(
                 _truncate_message(
-                    f":warning: {request.method} {path} -> 500 {type(exc).__name__}: {exc}"
+                    f":warning: {request.method} {path} -> 500 {type(exc).__name__}: {
+                        exc
+                    }"
                 ),
                 detail=_join_detail(
                     _format_request_snapshot(request, request_body),
@@ -246,7 +257,9 @@ async def slack_events(request: Request):
         if response.status_code >= 400:
             await slack_relay.log_error(
                 _truncate_message(
-                    f":warning: {request.method} /slack/events -> {response.status_code}"
+                    f":warning: {request.method} /slack/events -> {
+                        response.status_code
+                    }"
                 ),
                 detail=_join_detail(
                     _format_request_snapshot(request, request_body),
@@ -288,35 +301,32 @@ async def ship_project(
         )
 
     # Public channel notification: ping the user and mention the project (bold project name)
-    #public_message = f"<@{payload.user_id}> Your *{payload.project_name}* has been submitted for review."
+    # public_message = f"<@{payload.user_id}> Your *{payload.project_name}* has been submitted for review."
     blocks = [
-    {
-    "type": "card",
-    "title": {
-    "type": "mrkdwn",
-    "text": "New Submisson",
-    "verbatim": False
-    },
-    "subtitle": {
-    "type": "mrkdwn",
-    "text": f"Submitted by <@{payload.user_id}>",
-    "verbatim": False
-    },
-    "body": {
-    "type": "mrkdwn",
-    "text": f"{payload.project_name}",
-    "verbatim": False
-    }
-    },
-    {
-    "type": "context",
-    "elements": [
-    {
-    "type": "mrkdwn",
-    "text": f"<{payload.project_link}|View Project> · {datetime.now(ZoneInfo("Asia/Kolkata")).strftime('%d-%m-%Y %H:%M:%S %Z')}" #03/07/2026 13:09 IST"
-    }
-    ]
-    }
+        {
+            "type": "card",
+            "title": {"type": "mrkdwn", "text": "New Submisson", "verbatim": False},
+            "subtitle": {
+                "type": "mrkdwn",
+                "text": f"Submitted by <@{payload.user_id}>",
+                "verbatim": False,
+            },
+            "body": {
+                "type": "mrkdwn",
+                "text": f"{payload.project_name}",
+                "verbatim": False,
+            },
+        },
+        {
+            "type": "context",
+            "elements": [
+                {
+                    "type": "mrkdwn",
+                    # 03/07/2026 13:09 IST"
+                    "text": f"<{payload.project_link}|View Project> · {datetime.now(ZoneInfo('Asia/Kolkata')).strftime('%d-%m-%Y %H:%M:%S %Z')}",
+                }
+            ],
+        },
     ]
     public_resp = await slack_relay.app.client.chat_postMessage(
         channel=ship_channel,
@@ -324,11 +334,16 @@ async def ship_project(
     )
 
     # Direct message to the submitter
-    dm_resp = await slack_relay.send_dm(payload.user_id, payload.project_name, payload.project_link)
-
+    dm_resp = await slack_relay.send_dm(
+        payload.user_id, payload.project_name, payload.project_link
+    )
 
     return {
-        "public": {"ok": bool(public_resp["ok"]), "channel": ship_channel, "ts": public_resp.get("ts")},
+        "public": {
+            "ok": bool(public_resp["ok"]),
+            "channel": ship_channel,
+            "ts": public_resp.get("ts"),
+        },
         "dm": dm_resp.model_dump(),
     }
 
@@ -350,7 +365,11 @@ async def review_accept(
         reviewer_id=payload.reviewer_id,
         feedback=payload.feedback,
     )
-    return {"ok": review_response["ok"], "channel": review_response["channel"], "ts": review_response.get("ts")}
+    return {
+        "ok": review_response["ok"],
+        "channel": review_response["channel"],
+        "ts": review_response.get("ts"),
+    }
 
 
 @app.post("/review-reject")
@@ -370,7 +389,11 @@ async def review_reject(
         reviewer_id=payload.reviewer_id,
         feedback=payload.feedback,
     )
-    return {"ok": review_response["ok"], "channel": review_response["channel"], "ts": review_response.get("ts")}
+    return {
+        "ok": review_response["ok"],
+        "channel": review_response["channel"],
+        "ts": review_response.get("ts"),
+    }
 
 
 @app.post("/fulfill_pending")
@@ -417,12 +440,15 @@ async def custom_message(
     response = await slack_relay.send_custom_message(payload.target_id, payload.message)
     return {"ok": response.ok, "channel": response.channel, "ts": response.ts}
 
+
 @app.post("/blockkit")
 async def block_kit_msg(
     payload: BlockKitPayload,
     _: None = Depends(verify_bearer_token),
 ) -> dict[str, Any]:
-    response = await slack_relay.send_block_kit(payload.target_id, payload.title, payload.blocks)
+    response = await slack_relay.send_block_kit(
+        payload.target_id, payload.title, payload.blocks
+    )
     return {"ok": response.ok, "channel": response.channel, "ts": response.ts}
 
 
@@ -440,8 +466,11 @@ async def voting_complete(
         user_id=payload.user_id,
         project_name=payload.project_name,
         project_link=payload.project_link,
-        vote=payload.vote,
-        feedback=payload.feedback,
-        currencies=payload.currencies,
+        rating=payload.rating,
+        payout=payload.payout,
     )
-    return {"ok": voting_response["ok"], "channel": voting_response["channel"], "ts": voting_response.get("ts")}
+    return {
+        "ok": voting_response["ok"],
+        "channel": voting_response["channel"],
+        "ts": voting_response.get("ts"),
+    }

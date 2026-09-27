@@ -36,16 +36,18 @@ class ReviewRejectPayload(BaseModel):
     reviewer_id: str = Field(min_length=1, description="Slack user ID of reviewer")
     feedback: str = Field(min_length=1, max_length=2000)
 
+
 class ShipPayload(BaseModel):
     user_id: str = Field(min_length=1)
     project_name: str = Field(min_length=1)
     project_link: str = Field(min_length=1)
 
+
 class VotingCompletePayload(BaseModel):
     user_id: str = Field(min_length=1, description="Slack user ID of project submitter")
     project_name: str = Field(min_length=1)
     project_link: str = Field(min_length=1)
-    feedback: str | None = Field(default=None, min_length=1, max_length=2000)
-    currencies: str = Field(
+    rating: str = Field(min_length=1)
+    payout: str = Field(
         min_length=1, description="Currency reward string e.g. '100 Gold, 50 Silver'"
     )
